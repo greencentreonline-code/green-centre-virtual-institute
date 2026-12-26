@@ -2,7 +2,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default async function AdminAttendancePage() {
   const supabase = await createSupabaseServerClient();
-  const { data: rows } = await supabase
+  const { data: rows, error } = await supabase
     .from("attendance")
     .select("id,joined_at,left_at,duration_minutes,profiles(full_name),classes(title)")
     .order("joined_at",{ascending:false})
@@ -11,7 +11,7 @@ export default async function AdminAttendancePage() {
   return (
     <>
       <div className="dashboard-heading"><div><span>Participation records</span><h1>Attendance</h1></div></div>
-      <section className="dashboard-panel">
+      {error ? <p className="login-notice" role="alert">Attendance records could not be loaded.</p> : <section className="dashboard-panel">
         <div className="table-wrap">
           <table>
             <thead><tr><th>Participant</th><th>Class</th><th>Joined</th><th>Duration</th></tr></thead>
@@ -27,7 +27,7 @@ export default async function AdminAttendancePage() {
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
     </>
   );
 }

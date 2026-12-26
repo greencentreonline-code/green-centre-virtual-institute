@@ -18,14 +18,29 @@ export async function GET() {
     .limit(1)
     .maybeSingle();
   if (classError) return NextResponse.json({ error: "Live class could not be loaded." }, { status: 503 });
-  if (!liveClass) return NextResponse.json({ liveClass: null, participants: [], livekitStatus: "idle" });
+  if (!liveClass) {
+    return NextResponse.json({
+      liveClass: null,
+      currentPresentationPage: null,
+      participants: [],
+      livekitStatus: "idle",
+    });
+  }
 
-  const { data: records, error: participantsError } = await supabase
-    .from("class_participants")
-    .select("profile_id,role,joined_at,connection_state")
-    .eq("class_id", liveClass.id)
-    .is("left_at", null);
-  if (participantsError) {
+  const [{ data: records, error: participantsError }, { data: presentation, error: presentationError }] =
+    await Promise.all([
+      supabase
+        .from("class_participants")
+        .select("profile_id,role,joined_at,connection_state")
+        .eq("class_id", liveClass.id)
+        .is("left_at", null),
+      supabase
+        .from("presentation_states")
+        .select("current_page")
+        .eq("class_id", liveClass.id)
+        .maybeSingle(),
+    ]);
+  if (participantsError || presentationError) {
     return NextResponse.json({ error: "Class participants could not be loaded." }, { status: 503 });
   }
 
@@ -65,6 +80,7 @@ export async function GET() {
   if (!apiKey || !apiSecret || !livekitUrl) {
     return NextResponse.json({
       liveClass,
+      currentPresentationPage: presentation?.current_page ?? null,
       participants: [...participants.values()],
       livekitStatus: "not_configured",
     });
@@ -100,12 +116,14 @@ export async function GET() {
 
     return NextResponse.json({
       liveClass,
+      currentPresentationPage: presentation?.current_page ?? null,
       participants: [...participants.values()],
       livekitStatus: "connected",
     });
   } catch {
     return NextResponse.json({
       liveClass,
+      currentPresentationPage: presentation?.current_page ?? null,
       participants: [...participants.values()],
       livekitStatus: "unavailable",
       serviceMessage: "LiveKit could not be reached; connection and device states may be out of date.",

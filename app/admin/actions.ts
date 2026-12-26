@@ -18,6 +18,18 @@ async function requireAdmin() {
   return session;
 }
 
+async function rollbackAuthUser(
+  supabase: ReturnType<typeof createSupabaseAdminClient>,
+  userId: string,
+  failureMessage: string,
+): Promise<never> {
+  const { error } = await supabase.auth.admin.deleteUser(userId);
+  if (error) {
+    throw new Error(`${failureMessage} The temporary account could not be removed; review it before retrying.`);
+  }
+  throw new Error(failureMessage);
+}
+
 export async function registerStudent(formData: FormData) {
   const admin = await requireAdmin();
   const fullName = String(formData.get("fullName") ?? "").trim();
@@ -25,6 +37,8 @@ export async function registerStudent(formData: FormData) {
   if (!fullName) throw new Error("Full name is required.");
 
   const supabase = createSupabaseAdminClient();
+  const code = generateStudentAccessCode();
+  const codeHash = hashAccessCode(code);
   const email = `${randomUUID()}@students.greencentre.local`;
   const password = randomBytes(32).toString("hex");
   const { data: created, error } = await supabase.auth.admin.createUser({
@@ -40,27 +54,38 @@ export async function registerStudent(formData: FormData) {
     role: "student",
     full_name: fullName,
   });
-  if (profileError) throw new Error(profileError.message);
+  if (profileError) {
+    await rollbackAuthUser(supabase, created.user.id, "Student profile could not be created.");
+  }
 
-  await supabase.from("student_profiles").insert({
+  const { error: studentProfileError } = await supabase.from("student_profiles").insert({
     profile_id: created.user.id,
     registration_number: registrationNumber || null,
   });
+  if (studentProfileError) {
+    await rollbackAuthUser(supabase, created.user.id, "Student details could not be saved.");
+  }
 
-  const code = generateStudentAccessCode();
-  await supabase.from("access_codes").insert({
+  const { error: codeError } = await supabase.from("access_codes").insert({
     profile_id: created.user.id,
     code_type: "student",
-    code_hash: hashAccessCode(code),
+    code_hash: codeHash,
     active: true,
     created_by: admin.profile.id,
   });
-  await supabase.from("activity_logs").insert({
+  if (codeError) {
+    await rollbackAuthUser(supabase, created.user.id, "Student access code could not be created.");
+  }
+
+  const { error: activityError } = await supabase.from("activity_logs").insert({
     actor_id: admin.profile.id,
     action: "student_registered",
     entity_type: "student",
     entity_id: created.user.id,
   });
+  if (activityError) {
+    await rollbackAuthUser(supabase, created.user.id, "Student registration could not be fully recorded.");
+  }
 
   revalidatePath("/admin");
   revalidatePath("/admin/students");
@@ -89,15 +114,13 @@ export async function registerLecturer(formData: FormData) {
     full_name: fullName,
   });
   if (profileError) {
-    await supabase.auth.admin.deleteUser(created.user.id);
-    throw new Error("Lecturer profile could not be created.");
+    await rollbackAuthUser(supabase, created.user.id, "Lecturer profile could not be created.");
   }
   const { error: lecturerProfileError } = await supabase.from("lecturer_profiles").insert({
     profile_id: created.user.id,
   });
   if (lecturerProfileError) {
-    await supabase.auth.admin.deleteUser(created.user.id);
-    throw new Error("Lecturer profile could not be completed.");
+    await rollbackAuthUser(supabase, created.user.id, "Lecturer profile could not be completed.");
   }
   const { error: logError } = await supabase.from("activity_logs").insert({
     actor_id: admin.profile.id,
@@ -105,7 +128,9 @@ export async function registerLecturer(formData: FormData) {
     entity_type: "lecturer",
     entity_id: created.user.id,
   });
-  if (logError) throw new Error("Lecturer registered, but the activity event could not be recorded.");
+  if (logError) {
+    await rollbackAuthUser(supabase, created.user.id, "Lecturer registration could not be fully recorded.");
+  }
 
   revalidatePath("/admin");
   revalidatePath("/admin/lecturers");
@@ -184,12 +209,13 @@ export async function createClass(formData: FormData) {
     created_by: admin.profile.id,
   }).select("id").single();
   if (error) throw new Error(error.message);
-  await supabase.from("activity_logs").insert({
+  const { error: activityError } = await supabase.from("activity_logs").insert({
     actor_id: admin.profile.id,
     action: "class_created",
     entity_type: "class",
     entity_id: created.id,
   });
+  if (activityError) throw new Error("Class created, but its activity event could not be recorded.");
   revalidatePath("/admin");
   revalidatePath("/admin/classes");
   revalidatePath("/");
@@ -401,7 +427,7 @@ export async function createAnnouncement(formData: FormData) {
   const supabase = createSupabaseAdminClient();
   const published = formData.get("published") === "true";
   const showOnHomepage = formData.get("showOnHomepage") === "true";
-  await supabase.from("announcements").insert({
+  const { data: created, error: createError } = await supabase.from("announcements").insert({
     title,
     body,
     published,
@@ -409,11 +435,15 @@ export async function createAnnouncement(formData: FormData) {
     show_in_dashboards: true,
     published_at: published ? new Date().toISOString() : null,
     created_by: admin.profile.id,
-  });
-  await supabase.from("activity_logs").insert({
+  }).select("id").single();
+  if (createError || !created) throw new Error("Announcement could not be saved.");
+  const { error: activityError } = await supabase.from("activity_logs").insert({
     actor_id: admin.profile.id,
     action: "announcement_created",
+    entity_type: "announcement",
+    entity_id: created.id,
   });
+  if (activityError) throw new Error("Announcement created, but its activity event could not be recorded.");
   revalidatePath("/");
   revalidatePath("/admin/announcements");
 }
@@ -424,16 +454,19 @@ export async function setAccessCodeActive(formData: FormData) {
   const active = formData.get("active") === "true";
   if (!codeId) throw new Error("Access code is required.");
   const supabase = createSupabaseAdminClient();
-  await supabase.from("access_codes").update({
+  const { data: updated, error: updateError } = await supabase.from("access_codes").update({
     active,
     revoked_at: active ? null : new Date().toISOString(),
-  }).eq("id", codeId);
-  await supabase.from("activity_logs").insert({
+  }).eq("id", codeId).select("id").maybeSingle();
+  if (updateError) throw new Error("Access-code status could not be updated.");
+  if (!updated) throw new Error("Access code was not found.");
+  const { error: activityError } = await supabase.from("activity_logs").insert({
     actor_id: admin.profile.id,
     action: active ? "access_code_activated" : "access_code_deactivated",
     entity_type: "access_code",
     entity_id: codeId,
   });
+  if (activityError) throw new Error("Access-code status changed, but its activity event could not be recorded.");
   revalidatePath("/admin/student-codes");
   revalidatePath("/admin/lecturer-codes");
 }
@@ -444,30 +477,38 @@ export async function regenerateAccessCode(formData: FormData) {
   const codeType = String(formData.get("codeType") ?? "");
   if (!codeId || !["student","lecturer"].includes(codeType)) throw new Error("Invalid access-code request.");
   const supabase = createSupabaseAdminClient();
-  const { data: existing } = await supabase
+  const { data: existing, error: loadError } = await supabase
     .from("access_codes")
-    .select("profile_id")
+    .select("profile_id,code_type,class_id")
     .eq("id", codeId)
     .maybeSingle();
+  if (loadError) throw new Error("Access code could not be loaded.");
   if (!existing) throw new Error("Access code was not found.");
+  if (existing.code_type !== codeType) throw new Error("The access-code type does not match the selected code.");
+  if (codeType === "lecturer" && existing.class_id) {
+    throw new Error("Class-bound lecturer codes must be regenerated from the lecturer code manager.");
+  }
   const code = codeType === "student" ? generateStudentAccessCode() : generateLecturerAccessCode();
-  await supabase.from("access_codes").update({
+  const { error: deactivateError } = await supabase.from("access_codes").update({
     active: false,
     revoked_at: new Date().toISOString(),
   }).eq("id", codeId);
-  await supabase.from("access_codes").insert({
+  if (deactivateError) throw new Error("The previous access code could not be deactivated.");
+  const { error: createError } = await supabase.from("access_codes").insert({
     profile_id: existing.profile_id,
     code_type: codeType,
     code_hash: hashAccessCode(code),
     active: true,
     created_by: admin.profile.id,
   });
-  await supabase.from("activity_logs").insert({
+  if (createError) throw new Error("A replacement access code could not be created.");
+  const { error: activityError } = await supabase.from("activity_logs").insert({
     actor_id: admin.profile.id,
     action: "access_code_regenerated",
     entity_type: "access_code",
     entity_id: codeId,
   });
+  if (activityError) throw new Error("The access code changed, but its activity event could not be recorded.");
   revalidatePath("/admin/student-codes");
   revalidatePath("/admin/lecturer-codes");
 }
@@ -477,10 +518,12 @@ export async function revokeDeviceSession(formData: FormData) {
   const sessionId = String(formData.get("sessionId") ?? "");
   if (!sessionId) throw new Error("Device session is required.");
   const supabase = createSupabaseAdminClient();
-  await supabase.from("device_sessions").update({
+  const { data: updated, error } = await supabase.from("device_sessions").update({
     authorized: false,
     revoked_at: new Date().toISOString(),
-  }).eq("id", sessionId);
+  }).eq("id", sessionId).select("id").maybeSingle();
+  if (error) throw new Error("The device session could not be revoked.");
+  if (!updated) throw new Error("Device session was not found.");
   revalidatePath("/admin/student-codes");
 }
 

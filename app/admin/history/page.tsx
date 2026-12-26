@@ -2,7 +2,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default async function AdminClassHistoryPage() {
   const supabase = await createSupabaseServerClient();
-  const { data: classes } = await supabase
+  const { data: classes, error } = await supabase
     .from("classes")
     .select("id,title,topic,class_date,start_time,end_time,status,started_at,ended_at")
     .in("status",["ended","cancelled"])
@@ -11,6 +11,7 @@ export default async function AdminClassHistoryPage() {
   return (
     <>
       <div className="dashboard-heading"><div><span>Past classes</span><h1>Class history</h1></div></div>
+      {error && <p className="login-notice" role="alert">Class history could not be loaded.</p>}
       <section className="dashboard-panel">
         {classes?.length ? (
           <div className="record-list">

@@ -7,7 +7,7 @@ export default async function StudentDashboardPage() {
   const session = await getInstitutionSession();
   if (!session || session.profile.role !== "student") redirect("/student-login");
   const supabase = await createSupabaseServerClient();
-  const [{ data: classes }, { data: announcements }, { data: attendance }] = await Promise.all([
+  const [{ data: classes, error: classesError }, { data: announcements, error: announcementsError }, { data: attendance, error: attendanceError }] = await Promise.all([
     supabase.from("public_class_schedule").select("id,title,topic,class_date,start_time,end_time,status").in("status",["published","live","scheduled"]).order("class_date",{ascending:true}),
     supabase.from("announcements").select("id,title,body,published_at").eq("published",true).eq("show_in_dashboards",true).order("published_at",{ascending:false}).limit(5),
     supabase.from("attendance").select("id").eq("profile_id",session.profile.id),
@@ -16,6 +16,9 @@ export default async function StudentDashboardPage() {
   return (
     <>
       <div className="dashboard-heading"><div><span>Student workspace</span><h1>My learning</h1></div></div>
+      {(classesError || announcementsError || attendanceError) && (
+        <p className="login-notice" role="alert">Some student dashboard records could not be loaded.</p>
+      )}
       <div className="metric-grid">
         <article className="metric-card"><span>Available classes</span><strong>{classes?.length ?? 0}</strong></article>
         <article className="metric-card"><span>Attendance records</span><strong>{attendance?.length ?? 0}</strong></article>

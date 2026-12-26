@@ -7,11 +7,12 @@ export default async function AdminStudentsPage({ searchParams }: { searchParams
   const supabase = await createSupabaseServerClient();
   let query = supabase.from("profiles").select("id,full_name,active,created_at,student_profiles(registration_number)").eq("role","student").order("created_at",{ascending:false});
   if (q) query = query.ilike("full_name",`%${q}%`);
-  const { data: students } = await query;
+  const { data: students, error } = await query;
 
   return (
     <>
       <div className="dashboard-heading"><div><span>Student management</span><h1>Students</h1></div></div>
+      {error && <p className="login-notice" role="alert">Student records could not be loaded.</p>}
       <div className="dashboard-grid management-grid">
         <section className="dashboard-panel">
           <div className="panel-heading"><h2>Registered students</h2></div>

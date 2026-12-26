@@ -4,7 +4,7 @@ import { createClass, setClassStatus } from "@/app/admin/actions";
 
 export default async function AdminClassesPage() {
   const supabase = await createSupabaseServerClient();
-  const [{ data: classes }, { data: lecturers }] = await Promise.all([
+  const [{ data: classes, error: classesError }, { data: lecturers, error: lecturersError }] = await Promise.all([
     supabase.from("classes").select("id,title,topic,class_date,start_time,end_time,status").order("created_at",{ascending:false}),
     supabase.from("profiles").select("id,full_name").eq("role","lecturer").eq("active",true).order("full_name"),
   ]);
@@ -12,6 +12,9 @@ export default async function AdminClassesPage() {
   return (
     <>
       <div className="dashboard-heading"><div><span>Class operations</span><h1>Classes</h1></div></div>
+      {(classesError || lecturersError) && (
+        <p className="login-notice" role="alert">Classes or lecturer assignments could not be loaded.</p>
+      )}
       <div className="dashboard-grid management-grid">
         <section className="dashboard-panel">
           <div className="panel-heading"><h2>Scheduled and recent classes</h2></div>

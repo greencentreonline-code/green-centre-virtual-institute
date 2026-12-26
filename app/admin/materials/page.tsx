@@ -30,7 +30,7 @@ export default async function AdminMaterialsPage() {
             </div>
           ) : <p className="empty-state">No class presentations uploaded.</p>}
           <div className="panel-heading"><h2>Uploaded materials</h2></div>
-          {materials?.length ? <div className="record-list">{materials.map((item)=><article className="status-record" key={item.id}><strong>{item.title}</strong><span>{item.file_name}</span><small>{item.published ? "Published" : "Unpublished"}</small></article>)}</div> : <p className="empty-state">No learning materials uploaded.</p>}
+          {materials?.length ? <div className="record-list">{materials.map((item)=><article className="status-record" key={item.id}><strong>{item.title}</strong><span>{item.file_name}</span><small>{item.published ? "Published" : "Unpublished"}</small><a className="table-action" href={`/api/materials/${item.id}/download`}>Download</a></article>)}</div> : <p className="empty-state">No learning materials uploaded.</p>}
         </section>
         <aside className="dashboard-panel form-panel">
           <div className="panel-heading"><h2>Upload document</h2></div>

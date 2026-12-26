@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 
 interface MonitorParticipant {
   id: string;
@@ -19,6 +20,7 @@ interface MonitorSnapshot {
     topic: string | null;
     started_at: string | null;
   } | null;
+  currentPresentationPage: number | null;
   participants: MonitorParticipant[];
   livekitStatus: "idle" | "not_configured" | "connected" | "unavailable";
   serviceMessage?: string;
@@ -87,6 +89,12 @@ export function LiveClassMonitor() {
                       ? "Unavailable"
                       : "No class is live"}
               </small>
+              <small>
+                Presentation page: {snapshot.currentPresentationPage ?? "No active presentation"}
+              </small>
+              <Link className="announcement-action" href={`/classroom/${snapshot.liveClass.id}`}>
+                Join or monitor classroom
+              </Link>
             </div>
           ) : (
             <p className="empty-state">{snapshot ? "No class is currently live." : "Loading live class status…"}</p>

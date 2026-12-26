@@ -7,7 +7,7 @@ export default async function LecturerDashboardPage() {
   const session = await getInstitutionSession();
   if (!session || session.profile.role !== "lecturer") redirect("/lecturer-login");
   const supabase = await createSupabaseServerClient();
-  const [{ data: classes }, { data: announcements }] = await Promise.all([
+  const [{ data: classes, error: classesError }, { data: announcements, error: announcementsError }] = await Promise.all([
     supabase.from("classes").select("id,title,topic,class_date,start_time,end_time,status").eq("lecturer_id",session.profile.id).order("class_date",{ascending:true}),
     supabase.from("announcements").select("id,title,body,published_at").eq("published",true).eq("show_in_dashboards",true).order("published_at",{ascending:false}).limit(5),
   ]);
@@ -15,6 +15,7 @@ export default async function LecturerDashboardPage() {
   return (
     <>
       <div className="dashboard-heading"><div><span>Lecturer workspace</span><h1>My classes</h1></div></div>
+      {(classesError || announcementsError) && <p className="login-notice" role="alert">Lecturer dashboard records could not be loaded.</p>}
       <div className="dashboard-grid">
         <section className="dashboard-panel">
           <div className="panel-heading"><h2>Assigned classes</h2></div>

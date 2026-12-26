@@ -4,7 +4,7 @@ import { LecturerRegistrationForm } from "@/components/lecturer-registration-for
 
 export default async function AdminLecturersPage() {
   const supabase = await createSupabaseServerClient();
-  const { data: lecturers } = await supabase
+  const { data: lecturers, error } = await supabase
     .from("profiles")
     .select("id,full_name,active,created_at,lecturer_profiles(employee_number)")
     .eq("role","lecturer")
@@ -13,6 +13,7 @@ export default async function AdminLecturersPage() {
   return (
     <>
       <div className="dashboard-heading"><div><span>Lecturer management</span><h1>Lecturers</h1></div></div>
+      {error && <p className="login-notice" role="alert">Lecturer records could not be loaded.</p>}
       <div className="dashboard-grid management-grid">
         <section className="dashboard-panel">
           <div className="panel-heading"><h2>Registered lecturers</h2></div>

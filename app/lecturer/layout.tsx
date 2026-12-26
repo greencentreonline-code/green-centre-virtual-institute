@@ -13,6 +13,7 @@ export default async function LecturerLayout({ children }: { children: React.Rea
       nav={[
         { href: "/lecturer", label: "Overview" },
         { href: "/lecturer/classes", label: "Assigned classes" },
+        { href: "/lecturer/attendance", label: "Attendance" },
         { href: "/lecturer/materials", label: "Learning materials" },
       ]}
     >

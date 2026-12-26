@@ -54,7 +54,7 @@ export default async function LecturerMaterialsPage() {
             <div className="panel-heading"><h2>Published learning materials</h2></div>
             {materials?.length ? (
               <div className="record-list">
-                {materials.map((item) => <article className="status-record" key={item.id}><strong>{item.title}</strong><span>{item.file_name}</span></article>)}
+                {                materials.map((item) => <article className="status-record" key={item.id}><strong>{item.title}</strong><span>{item.file_name}</span><a className="table-action" href={`/api/materials/${item.id}/download`}>Download</a></article>)}
               </div>
             ) : <p className="empty-state">No learning materials have been published.</p>}
           </section>

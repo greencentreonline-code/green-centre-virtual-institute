@@ -376,13 +376,16 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "The class status could not be checked." }, { status: 503 });
       }
       if (!activeClass) {
-        const { data: upcomingClass } = await supabase
+        const { data: upcomingClass, error: upcomingError } = await supabase
           .from("classes")
           .select("id")
           .in("status", ["scheduled", "published"])
           .order("class_date", { ascending: true })
           .limit(1)
           .maybeSingle();
+        if (upcomingError) {
+          return NextResponse.json({ error: "The class schedule could not be checked." }, { status: 503 });
+        }
         return NextResponse.json(
           { error: upcomingClass ? "The class has not started yet. Please wait." : "No live class is available." },
           { status: 409 },

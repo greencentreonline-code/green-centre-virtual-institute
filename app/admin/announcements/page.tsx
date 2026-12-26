@@ -3,7 +3,7 @@ import { createAnnouncement } from "@/app/admin/actions";
 
 export default async function AdminAnnouncementsPage() {
   const supabase = await createSupabaseServerClient();
-  const { data: announcements } = await supabase
+  const { data: announcements, error } = await supabase
     .from("announcements")
     .select("id,title,body,published,show_on_homepage,created_at")
     .order("created_at",{ascending:false});
@@ -11,6 +11,7 @@ export default async function AdminAnnouncementsPage() {
   return (
     <>
       <div className="dashboard-heading"><div><span>Institute notices</span><h1>Announcements</h1></div></div>
+      {error && <p className="login-notice" role="alert">Announcements could not be loaded.</p>}
       <div className="dashboard-grid management-grid">
         <section className="dashboard-panel">
           <div className="panel-heading"><h2>Announcement history</h2></div>

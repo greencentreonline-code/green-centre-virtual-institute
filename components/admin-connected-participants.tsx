@@ -24,7 +24,9 @@ export function AdminConnectedParticipants() {
         if (active) {
           setSnapshot({
             status: payload.livekitStatus,
-            count: payload.participants.filter((participant) => participant.connected).length,
+            count: payload.participants.filter(
+              (participant) => participant.connected && participant.role === "student",
+            ).length,
           });
         }
       } catch {
@@ -61,7 +63,7 @@ export function AdminConnectedParticipants() {
 
   return (
     <article className="metric-card">
-      <span>Connected participants</span>
+      <span>Connected students</span>
       <strong>{value}</strong>
       <small>{detail}</small>
     </article>
@@ -70,7 +72,7 @@ export function AdminConnectedParticipants() {
 
 function isMonitorResponse(value: unknown): value is {
   livekitStatus: MonitorStatus;
-  participants: { connected: boolean }[];
+  participants: { connected: boolean; role: string }[];
 } {
   if (!value || typeof value !== "object") return false;
   const response = value as Record<string, unknown>;
@@ -83,6 +85,7 @@ function isMonitorResponse(value: unknown): value is {
       (participant) =>
         Boolean(participant) &&
         typeof participant === "object" &&
-        typeof (participant as Record<string, unknown>).connected === "boolean",
+        typeof (participant as Record<string, unknown>).connected === "boolean" &&
+        typeof (participant as Record<string, unknown>).role === "string",
     );
 }

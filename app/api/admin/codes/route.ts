@@ -12,10 +12,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Invalid code type." }, { status: 400 });
   }
   const supabase = await createSupabaseServerClient();
-  const { data: rows } = await supabase
+  const { data: rows, error } = await supabase
     .from("access_codes")
     .select("id,active,expires_at,use_count,profiles(id,full_name)")
     .eq("code_type", type)
     .order("created_at",{ascending:false});
+  if (error) {
+    return NextResponse.json({ error: "Access codes could not be loaded." }, { status: 503 });
+  }
   return NextResponse.json({ rows: rows ?? [] });
 }
